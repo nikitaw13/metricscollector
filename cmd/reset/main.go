@@ -20,6 +20,7 @@ const (
 	KindSlice         = "slice"
 	KindMap           = "map"
 	KindResetter      = "resetter"
+	KindResetterValue = "resetterValue"
 	KindPointer       = "pointer"
 	KindPointerSlice  = "pointerSlice"
 	KindPointerMap    = "pointerMap"
@@ -61,6 +62,7 @@ func (rs *{{.Name}}) Reset() {
 {{ if eq .Kind "map"}}clear(rs.{{.Name}}){{end -}}
 {{ if eq .Kind "pointer"}}if rs.{{.Name}} != nil { *rs.{{.Name}} = {{.Value}} }{{end -}}
 {{ if eq .Kind "resetter"}}if rs.{{.Name}} != nil { rs.{{.Name}}.Reset() }{{end -}}
+{{ if eq .Kind "resetterValue"}}rs.{{.Name}}.Reset(){{end -}}
 {{ if eq .Kind "pointerSlice"}}if rs.{{.Name}} != nil { *rs.{{.Name}} = (*rs.{{.Name}})[:0] }{{end -}}
 {{ if eq .Kind "pointerMap"}}if rs.{{.Name}} != nil { clear(*rs.{{.Name}})}{{end -}}
 {{end}}
@@ -137,7 +139,7 @@ func classify(t types.Type, pkg *packages.Package) (string, string) {
 		obj, _, _ := types.LookupFieldOrMethod(t, true, pkg.Types, "Reset")
 		fn, ok := obj.(*types.Func)
 		if ok && fn != nil {
-			return KindResetter, ""
+			return KindResetterValue, ""
 		}
 		return classify(named.Underlying(), pkg)
 	}
