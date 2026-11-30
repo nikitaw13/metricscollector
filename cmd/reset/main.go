@@ -21,6 +21,8 @@ const (
 	KindMap           = "map"
 	KindResetter      = "resetter"
 	KindPointer       = "pointer"
+	KindPointerSlice  = "pointerSlice"
+	KindPointerMap    = "pointerMap"
 	KindUnknown       = "unknown"
 	KindStructNoReset = "noreset"
 )
@@ -59,6 +61,8 @@ func (rs *{{.Name}}) Reset() {
 {{ if eq .Kind "map"}}clear(rs.{{.Name}}){{end -}}
 {{ if eq .Kind "pointer"}}if rs.{{.Name}} != nil { *rs.{{.Name}} = {{.Value}} }{{end -}}
 {{ if eq .Kind "resetter"}}if rs.{{.Name}} != nil { rs.{{.Name}}.Reset() }{{end -}}
+{{ if eq .Kind "pointerSlice"}}if rs.{{.Name}} != nil { *rs.{{.Name}} = (*rs.{{.Name}})[:0] }{{end -}}
+{{ if eq .Kind "pointerMap"}}if rs.{{.Name}} != nil { clear(*rs.{{.Name}})}{{end -}}
 {{end}}
 }
 {{end}}
@@ -166,6 +170,13 @@ func classify(t types.Type, pkg *packages.Package) (string, string) {
 		if ok && fn != nil {
 			return KindResetter, ""
 		}
+		switch elem.Underlying().(type) {
+		case *types.Slice:
+			return KindPointerSlice, ""
+		case *types.Map:
+			return KindPointerMap, ""
+		}
+
 		kind, literal := classify(elem, pkg)
 		if kind == KindStructNoReset {
 			return KindStructNoReset, ""
