@@ -44,16 +44,28 @@ func run(pass *analysis.Pass) (any, error) {
 			if !ok {
 				return true
 			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
+
+			// (os.Exit)(1) -> os.Exit
+			fun := ast.Unparen(call.Fun)
+
+			var obj types.Object
+			switch e := fun.(type) {
+			// dot-import
+			case *ast.Ident:
+				obj = pass.TypesInfo.Uses[e]
+			// os.Exit(1)
+			case *ast.SelectorExpr:
+				obj = pass.TypesInfo.Uses[e.Sel]
+			default:
+				return true
+			}
+
+			fn, ok := obj.(*types.Func)
 			if !ok {
 				return true
 			}
-			pkgIdent, ok := sel.X.(*ast.Ident)
-			if !ok {
-				return true
-			}
-			pkgName, ok := pass.TypesInfo.Uses[pkgIdent].(*types.PkgName)
-			if ok && pkgName.Imported().Path() == "os" && sel.Sel.Name == "Exit" {
+
+			if fn.Pkg() != nil && fn.Pkg().Path() == "os" && fn.Name() == "Exit" {
 				pass.Reportf(call.Pos(), "os.Exit call in main function is forbidden")
 			}
 			return true
