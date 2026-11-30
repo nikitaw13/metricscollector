@@ -18,7 +18,7 @@ jobs:
 
   metricstest:
     runs-on: ubuntu-latest
-    container: golang:1.26
+    container: golang:1.27
     needs: branchtest
 
     services:
@@ -37,20 +37,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v2
 
-      - name: Download autotests binaries
-        uses: robinraju/release-downloader@v1.8
-        with:
-          repository: Yandex-Practicum/go-autotests
-          latest: true
-          fileName: "*"
-          out-file-path: .tools
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Setup autotest binary
+      - name: Build autotest binaries from source
         run: |
-          chmod -R +x $GITHUB_WORKSPACE/.tools
-          mv $GITHUB_WORKSPACE/.tools/metricstest_v2 /usr/local/bin/metricstest
-          mv $GITHUB_WORKSPACE/.tools/random /usr/local/bin/random
+          git clone --depth 1 https://practicum.gitlab.yandexcloud.net/Yandex-Practicum/go-autotests.git /tmp/go-autotests
+          cd /tmp/go-autotests
+          go test -c -buildvcs=false -o /usr/local/bin/metricstest ./cmd/metricstest/...
+          go build -buildvcs=false -o /usr/local/bin/random ./cmd/random/...
 
       - name: Setup go deps
         run: |
