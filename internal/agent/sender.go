@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"crypto/rsa"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,19 +20,21 @@ type httpClient interface {
 // Sender is responsible for sending collected metrics to the server
 // as a single batched HTTP POST request.
 type Sender struct {
-	baseURL string
-	client  httpClient
-	hashKey string
-	logger  *zap.Logger
+	baseURL   string
+	client    httpClient
+	hashKey   string
+	publicKey *rsa.PublicKey
+	logger    *zap.Logger
 }
 
 // NewSender creates a Sender with the given base URL, HTTP client, and signing key.
-func NewSender(baseURL string, client httpClient, hashKey string, logger *zap.Logger) *Sender {
+func NewSender(baseURL string, client httpClient, hashKey string, publicKey *rsa.PublicKey, logger *zap.Logger) *Sender {
 	return &Sender{
-		baseURL: baseURL,
-		client:  client,
-		hashKey: hashKey,
-		logger:  logger,
+		baseURL:   baseURL,
+		client:    client,
+		hashKey:   hashKey,
+		publicKey: publicKey,
+		logger:    logger,
 	}
 }
 
@@ -55,6 +58,15 @@ func (s *Sender) SendBatch(metrics []model.Metric) {
 		s.logger.Debug("Failed to compress a json body", zap.Error(err))
 		return
 	}
+
+	if s.publicKey != nil {
+		compressedBody, err = encrypt(s.publicKey, compressedBody)
+		if err != nil {
+			s.logger.Debug("Failed to encrypt a compressed json body", zap.Error(err))
+			return
+		}
+	}
+
 	req, err := http.NewRequest(
 		http.MethodPost,
 		updatesURL,

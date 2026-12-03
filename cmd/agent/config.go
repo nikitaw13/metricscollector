@@ -26,6 +26,9 @@ type Config struct {
 
 	// rateLimit is the maximum number of concurrent outgoing requests to the server.
 	rateLimit int
+
+	// cryptoKey is the path to the PEM file with the public key used to encrypt agent requests.
+	cryptoKey string
 }
 
 // LoadConfig loads agent settings: defaults first, then environment variables, then flags; the result is validated before returning.
@@ -37,11 +40,17 @@ func LoadConfig() (Config, error) {
 		pollInterval:   2,
 		hashKey:        "",
 		rateLimit:      20,
+		cryptoKey:      "",
 	}
 
 	envAddress, found := os.LookupEnv("ADDRESS")
 	if found {
 		cfg.serverAddr = envAddress
+	}
+
+	envLogLevel, found := os.LookupEnv("LOG_LEVEL")
+	if found {
+		cfg.logLevel = envLogLevel
 	}
 
 	envReportInterval, found := os.LookupEnv("REPORT_INTERVAL")
@@ -81,11 +90,18 @@ func LoadConfig() (Config, error) {
 		cfg.rateLimit = rateLimit
 	}
 
+	envCryptoKey, found := os.LookupEnv("CRYPTO_KEY")
+	if found {
+		cfg.cryptoKey = envCryptoKey
+	}
+
 	flag.StringVar(&cfg.serverAddr, "a", cfg.serverAddr, "HTTP server endpoint address")
+	flag.StringVar(&cfg.logLevel, "log", cfg.logLevel, "agent log level")
 	flag.IntVar(&cfg.reportInterval, "r", cfg.reportInterval, "Metrics report interval in seconds")
 	flag.IntVar(&cfg.pollInterval, "p", cfg.pollInterval, "Metrics poll interval in seconds")
 	flag.StringVar(&cfg.hashKey, "k", cfg.hashKey, "secret key for HMAC-SHA256 body signing")
 	flag.IntVar(&cfg.rateLimit, "l", cfg.rateLimit, "maximum number of concurrent outgoing requests")
+	flag.StringVar(&cfg.cryptoKey, "crypto-key", cfg.cryptoKey, "path to the PEM file with the public key used to encrypt outgoing requests")
 	flag.Parse()
 
 	err := cfg.validateConfig()
