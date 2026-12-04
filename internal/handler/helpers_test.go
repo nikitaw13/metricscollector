@@ -48,7 +48,7 @@ func newTestServer() (server *httptest.Server) {
 		log.Fatal(err)
 	}
 
-	metricsHandler := NewMetricsHandler("", svc, zap.NewNop(), auditor)
+	metricsHandler := NewMetricsHandler("", svc, zap.NewNop(), auditor, nil)
 	router := metricsHandler.Router()
 	server = httptest.NewServer(router)
 	return
@@ -68,7 +68,7 @@ func newTestServerWithKey(key string) (server *httptest.Server) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	metricsHandler := NewMetricsHandler(key, svc, zap.NewNop(), auditor)
+	metricsHandler := NewMetricsHandler(key, svc, zap.NewNop(), auditor, nil)
 	router := metricsHandler.Router()
 	server = httptest.NewServer(router)
 	return

@@ -24,7 +24,7 @@ func newExampleServer() *httptest.Server {
 	if err != nil {
 		log.Fatal(err)
 	}
-	h := handler.NewMetricsHandler("", svc, zap.NewNop(), auditor)
+	h := handler.NewMetricsHandler("", svc, zap.NewNop(), auditor, nil)
 	return httptest.NewServer(h.Router())
 }
 

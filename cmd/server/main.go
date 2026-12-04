@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rsa"
 	"errors"
 	"log"
 	"net/http"
@@ -105,7 +106,19 @@ func run(cfg Config) error {
 		}
 	}()
 
-	metricsHandler := handler.NewMetricsHandler(cfg.hashKey, svc, zapLogger, auditor)
+	var privateKey *rsa.PrivateKey
+	if cfg.cryptoKey != "" {
+		privateKey, err = handler.LoadPrivateKey(cfg.cryptoKey)
+		if err != nil {
+			zapLogger.Error("failed to parse private key", zap.Error(err))
+			return err
+		}
+		zapLogger.Debug("asymmetric cryptography is enabled", zap.String("filepath", cfg.cryptoKey))
+	} else {
+		zapLogger.Debug("asymmetric cryptography is disabled")
+	}
+
+	metricsHandler := handler.NewMetricsHandler(cfg.hashKey, svc, zapLogger, auditor, privateKey)
 
 	var (
 		router = metricsHandler.Router()

@@ -46,7 +46,7 @@ func TestMetricsHandler_handleDatabasePing(t *testing.T) {
 			auditor := mocks.NewMockAuditor(ctrl)
 			tt.setup(svc)
 
-			h := NewMetricsHandler("", svc, zap.NewNop(), auditor)
+			h := NewMetricsHandler("", svc, zap.NewNop(), auditor, nil)
 
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest(http.MethodGet, "/ping", nil)

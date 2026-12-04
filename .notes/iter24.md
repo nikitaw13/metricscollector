@@ -9,7 +9,7 @@
 
 ```bash
 mkdir -p certs
-openssl genrsa -out certs/private.pem 2048
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out certs/private.pem
 openssl rsa -in certs/private.pem -pubout -out certs/public.pem
 ```
 ```bash

@@ -42,7 +42,7 @@ func LoadPublicKey(keyPath string) (*rsa.PublicKey, error) {
 }
 
 func generateRandom(size int) ([]byte, error) {
-	// Generate cryptographically strong random bytes in b
+	// Generating cryptographically strong random bytes.
 	b := make([]byte, size)
 	_, err := rand.Read(b)
 	if err != nil {
@@ -64,18 +64,17 @@ func encrypt(publicKey *rsa.PublicKey, body []byte) ([]byte, error) {
 	}
 
 	// AES block cipher from the session key.
-	aesblock, err := aes.NewCipher(key)
+	aesBlock, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
 
 	// Wrap AES in GCM: authenticated encryption (integrity + confidentiality).
-	aesgcm, err := cipher.NewGCM(aesblock)
+	aesgcm, err := cipher.NewGCM(aesBlock)
 	if err != nil {
 		return nil, err
 	}
 
-	// generating number used once for gcm
 	// Nonce must be unique per message.
 	nonce, err := generateRandom(aesgcm.NonceSize())
 	if err != nil {
@@ -85,13 +84,13 @@ func encrypt(publicKey *rsa.PublicKey, body []byte) ([]byte, error) {
 	// Encrypt the body; the returned ciphertext is appended with the auth tag.
 	encryptedBody := aesgcm.Seal(nil, nonce, body, nil)
 
-	// Encrypt the session key with RSA-OAEP: body stays small, no RSA size limit.
+	// Encrypt the session key with RSA-OAEP; the key is small, so it always fits.
 	encryptedSessionKey, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, publicKey, key, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	//  Wire format: encryptedSessionKey | nonce | encryptedBody.
+	// Wire format: encryptedSessionKey | nonce | encryptedBody.
 	encryptedMessage := append(encryptedSessionKey, nonce...)     // key | nonce
 	encryptedMessage = append(encryptedMessage, encryptedBody...) // key | nonce | body
 

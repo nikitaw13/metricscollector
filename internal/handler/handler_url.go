@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"crypto/rsa"
 	"errors"
 	"fmt"
 	"net/http"
@@ -15,19 +16,21 @@ import (
 
 // MetricsHandler serves HTTP requests for reading and updating metrics.
 type MetricsHandler struct {
-	hashKey string
-	service Service
-	logger  *zap.Logger
-	auditor Auditor
+	hashKey    string
+	service    Service
+	logger     *zap.Logger
+	auditor    Auditor
+	privateKey *rsa.PrivateKey
 }
 
 // NewMetricsHandler creates a MetricsHandler with the provided signing key, service, and logger.
-func NewMetricsHandler(hashKey string, service Service, logger *zap.Logger, auditor Auditor) *MetricsHandler {
+func NewMetricsHandler(hashKey string, service Service, logger *zap.Logger, auditor Auditor, privateKey *rsa.PrivateKey) *MetricsHandler {
 	return &MetricsHandler{
-		hashKey: hashKey,
-		service: service,
-		logger:  logger,
-		auditor: auditor,
+		hashKey:    hashKey,
+		service:    service,
+		logger:     logger,
+		auditor:    auditor,
+		privateKey: privateKey,
 	}
 }
 

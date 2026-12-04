@@ -41,6 +41,9 @@ type Config struct {
 
 	// pprofHTTPAddr holds the HTTP listen address for profiling data at endpoints under /debug/pprof. An empty address disables the profiling server.
 	pprofHTTPAddr string
+
+	// cryptoKey is the path to the PEM file with the private key used to decrypt agent requests.
+	cryptoKey string
 }
 
 // LoadConfig loads server settings: defaults first, then environment variables, then flags; the result is validated before returning.
@@ -57,6 +60,7 @@ func LoadConfig() (Config, error) {
 		auditFile:       "",
 		auditURL:        "",
 		pprofHTTPAddr:   "localhost:6060",
+		cryptoKey:       "",
 	}
 
 	envAddress, found := os.LookupEnv("ADDRESS")
@@ -124,6 +128,11 @@ func LoadConfig() (Config, error) {
 		cfg.pprofHTTPAddr = envProfilerAddr
 	}
 
+	envCryptoKey, found := os.LookupEnv("CRYPTO_KEY")
+	if found {
+		cfg.cryptoKey = envCryptoKey
+	}
+
 	flag.StringVar(&cfg.serverHTTPAddr, "a", cfg.serverHTTPAddr, "HTTP server endpoint address")
 	flag.StringVar(&cfg.logLevel, "l", cfg.logLevel, "HTTP server log level")
 	flag.IntVar(&cfg.storeInterval, "i", cfg.storeInterval, "interval in seconds between periodic saves to disk; 0 makes writes synchronous")
@@ -135,6 +144,7 @@ func LoadConfig() (Config, error) {
 	flag.StringVar(&cfg.auditFile, "audit-file", cfg.auditFile, "path to the audit log file")
 	flag.StringVar(&cfg.auditURL, "audit-url", cfg.auditURL, "endpoint that receives audit events")
 	flag.StringVar(&cfg.pprofHTTPAddr, "profiler-addr", cfg.pprofHTTPAddr, "HTTP listen address for pprof endpoints (/debug/pprof)")
+	flag.StringVar(&cfg.cryptoKey, "crypto-key", cfg.cryptoKey, "path to the PEM file with the private key used to decrypt incoming requests")
 	flag.Parse()
 
 	err := cfg.validateConfig()

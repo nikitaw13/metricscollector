@@ -20,7 +20,7 @@ import (
 var (
 	publicKeyCorrectFilename = "public.key"
 	testPEMData              = "not a pem data"
-	testComparableData       = "data to compare"
+	testPayload              = "data to compare"
 )
 
 func prepareRSAKeys(t *testing.T, filename string) (keyPath string, want *rsa.PrivateKey) {
@@ -86,14 +86,13 @@ func TestLoadPublicKey(t *testing.T) {
 		_, err = LoadPublicKey(path)
 		require.EqualError(t, err, errDecodePEM.Error())
 	})
-
 }
 
 func Test_encrypt(t *testing.T) {
 	_, privateKeyRSA := prepareRSAKeys(t, publicKeyCorrectFilename)
 
 	t.Run("round-trip-success", func(t *testing.T) {
-		gotBytes, err := encrypt(&privateKeyRSA.PublicKey, []byte(testComparableData))
+		gotBytes, err := encrypt(&privateKeyRSA.PublicKey, []byte(testPayload))
 		require.NoError(t, err)
 
 		sessionKey, err := rsa.DecryptOAEP(sha256.New(), rand.Reader, privateKeyRSA, gotBytes[:privateKeyRSA.Size()], nil)
@@ -110,11 +109,11 @@ func Test_encrypt(t *testing.T) {
 		decodedBytes, err := aesgcm.Open(nil, nonce, gotBytes[privateKeyRSA.Size()+gcmNonceSize:], nil)
 		require.NoError(t, err)
 
-		require.Equal(t, []byte(testComparableData), decodedBytes)
+		require.Equal(t, []byte(testPayload), decodedBytes)
 	})
 
 	t.Run("no-key-provided", func(t *testing.T) {
-		_, err := encrypt(nil, []byte(testComparableData))
+		_, err := encrypt(nil, []byte(testPayload))
 		require.ErrorIs(t, err, errNoKey)
 	})
 }
