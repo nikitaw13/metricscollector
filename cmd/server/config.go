@@ -1,10 +1,15 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
+	"time"
+
+	"github.com/nikitaw13/metricscollector/internal/config"
 )
 
 // Config holds the metrics server settings sourced from environment variables and command-line flags.
@@ -15,8 +20,8 @@ type Config struct {
 	// logLevel holds the server log level.
 	logLevel string
 
-	// storeInterval is the interval in seconds between periodic metric saves to disk; 0 enables synchronous writes.
-	storeInterval int
+	// storeInterval is the interval between periodic metric saves to disk; zero enables synchronous writes.
+	storeInterval time.Duration
 
 	// fileStoragePath is the file path where metric values are persisted.
 	fileStoragePath string
@@ -46,12 +51,28 @@ type Config struct {
 	cryptoKey string
 }
 
-// LoadConfig loads server settings: defaults first, then environment variables, then flags; the result is validated before returning.
+// fileConfig holds config-file settings; a nil pointer means the field is absent from the file.
+type fileConfig struct {
+	ServerHTTPAddr  *string          `json:"address"`
+	LogLevel        *string          `json:"log_level"`
+	StoreInterval   *config.Duration `json:"store_interval"`
+	FileStoragePath *string          `json:"store_file"`
+	Restore         *bool            `json:"restore"`
+	DatabaseDSN     *string          `json:"database_dsn"`
+	MigrationPath   *string          `json:"migration_path"`
+	HashKey         *string          `json:"key"`
+	AuditFile       *string          `json:"audit_file"`
+	AuditURL        *string          `json:"audit_url"`
+	PprofHTTPAddr   *string          `json:"profiler_addr"`
+	CryptoKey       *string          `json:"crypto_key"`
+}
+
+// LoadConfig loads server settings: defaults first, then the JSON config file, then environment variables, then flags; the result is validated before returning.
 func LoadConfig() (Config, error) {
 	cfg := Config{
 		serverHTTPAddr:  "localhost:8080",
 		logLevel:        "INFO",
-		storeInterval:   300,
+		storeInterval:   300 * time.Second,
 		fileStoragePath: "",
 		restore:         true,
 		databaseDSN:     "",
@@ -61,6 +82,23 @@ func LoadConfig() (Config, error) {
 		auditURL:        "",
 		pprofHTTPAddr:   "localhost:6060",
 		cryptoKey:       "",
+	}
+
+	envConfigPath, found := os.LookupEnv("CONFIG")
+	if found {
+		err := parseConfigFile(envConfigPath, &cfg)
+		if err != nil {
+			return cfg, fmt.Errorf("failed to parse config file: %w", err)
+		}
+	}
+
+	configFilePath := config.FindConfigArg(os.Args[1:])
+
+	if !found && configFilePath != "" {
+		err := parseConfigFile(configFilePath, &cfg)
+		if err != nil {
+			return cfg, fmt.Errorf("failed to parse config file: %w", err)
+		}
 	}
 
 	envAddress, found := os.LookupEnv("ADDRESS")
@@ -75,15 +113,15 @@ func LoadConfig() (Config, error) {
 
 	envStoreInterval, found := os.LookupEnv("STORE_INTERVAL")
 	if found {
-		intervalSec, err := strconv.Atoi(envStoreInterval)
+		intervalSeconds, err := strconv.Atoi(envStoreInterval)
 
 		if err != nil {
 			return cfg, fmt.Errorf("failed to parse STORE_INTERVAL: %w", err)
 		}
-		cfg.storeInterval = intervalSec
+		cfg.storeInterval = time.Duration(intervalSeconds) * time.Second
 	}
 
-	envFileStoragePath, found := os.LookupEnv("FILE_STORAGE_PATH")
+	envFileStoragePath, found := os.LookupEnv("STORE_FILE")
 	if found {
 		cfg.fileStoragePath = envFileStoragePath
 	}
@@ -133,18 +171,20 @@ func LoadConfig() (Config, error) {
 		cfg.cryptoKey = envCryptoKey
 	}
 
+	var configConfigPlaceholder string
 	flag.StringVar(&cfg.serverHTTPAddr, "a", cfg.serverHTTPAddr, "HTTP server endpoint address")
 	flag.StringVar(&cfg.logLevel, "l", cfg.logLevel, "HTTP server log level")
-	flag.IntVar(&cfg.storeInterval, "i", cfg.storeInterval, "interval in seconds between periodic saves to disk; 0 makes writes synchronous")
+	flag.Var(config.NewSecondsFlag(&cfg.storeInterval), "i", "interval between periodic saves to disk; zero makes writes synchronous")
 	flag.StringVar(&cfg.fileStoragePath, "f", cfg.fileStoragePath, "file path for persisting current metric values")
 	flag.BoolVar(&cfg.restore, "r", cfg.restore, "load previously saved metric values from file on startup")
-	flag.StringVar(&cfg.databaseDSN, "d", cfg.databaseDSN, "Database connection DSN")
+	flag.StringVar(&cfg.databaseDSN, "d", cfg.databaseDSN, "PostgreSQL connection DSN")
 	flag.StringVar(&cfg.migrationPath, "m", cfg.migrationPath, "directory containing database migration files")
 	flag.StringVar(&cfg.hashKey, "k", cfg.hashKey, "secret key for HMAC-SHA256 body signing")
 	flag.StringVar(&cfg.auditFile, "audit-file", cfg.auditFile, "path to the audit log file")
 	flag.StringVar(&cfg.auditURL, "audit-url", cfg.auditURL, "endpoint that receives audit events")
 	flag.StringVar(&cfg.pprofHTTPAddr, "profiler-addr", cfg.pprofHTTPAddr, "HTTP listen address for pprof endpoints (/debug/pprof)")
 	flag.StringVar(&cfg.cryptoKey, "crypto-key", cfg.cryptoKey, "path to the PEM file with the private key used to decrypt incoming requests")
+	flag.StringVar(&configConfigPlaceholder, "c", "", "path to the JSON config file (the value is scanned before flag registration)")
 	flag.Parse()
 
 	err := cfg.validateConfig()
@@ -160,5 +200,65 @@ func (cfg Config) validateConfig() error {
 	if cfg.storeInterval < 0 {
 		return fmt.Errorf("interval in seconds between periodic saves to disk must not be negative: %d", cfg.storeInterval)
 	}
+	return nil
+}
+
+// parseConfigFile reads JSON settings from the file and overrides non-nil values in cfg.
+func parseConfigFile(filename string, cfg *Config) error {
+	file, err := os.OpenFile(filename, os.O_RDONLY, 0644)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	fileContent, err := io.ReadAll(file)
+	if err != nil {
+		return err
+	}
+
+	var fileCfg fileConfig
+
+	err = json.Unmarshal(fileContent, &fileCfg)
+	if err != nil {
+		return err
+	}
+
+	if fileCfg.ServerHTTPAddr != nil {
+		cfg.serverHTTPAddr = *fileCfg.ServerHTTPAddr
+	}
+	if fileCfg.LogLevel != nil {
+		cfg.logLevel = *fileCfg.LogLevel
+	}
+	if fileCfg.StoreInterval != nil {
+		cfg.storeInterval = time.Duration(*fileCfg.StoreInterval)
+	}
+	if fileCfg.FileStoragePath != nil {
+		cfg.fileStoragePath = *fileCfg.FileStoragePath
+	}
+	if fileCfg.Restore != nil {
+		cfg.restore = *fileCfg.Restore
+	}
+	if fileCfg.DatabaseDSN != nil {
+		cfg.databaseDSN = *fileCfg.DatabaseDSN
+	}
+	if fileCfg.HashKey != nil {
+		cfg.hashKey = *fileCfg.HashKey
+	}
+	if fileCfg.AuditFile != nil {
+		cfg.auditFile = *fileCfg.AuditFile
+	}
+	if fileCfg.AuditURL != nil {
+		cfg.auditURL = *fileCfg.AuditURL
+	}
+	if fileCfg.MigrationPath != nil {
+		cfg.migrationPath = *fileCfg.MigrationPath
+	}
+	if fileCfg.PprofHTTPAddr != nil {
+		cfg.pprofHTTPAddr = *fileCfg.PprofHTTPAddr
+	}
+	if fileCfg.CryptoKey != nil {
+		cfg.cryptoKey = *fileCfg.CryptoKey
+	}
+
 	return nil
 }

@@ -132,11 +132,11 @@ func run(cfg Config) {
 	snapshot := make(chan []model.Metric, 1)
 
 	producersWg.Go(func() {
-		dispatchSnapshots(ctx, snapshot, jobs, time.Duration(cfg.reportInterval)*time.Second)
+		dispatchSnapshots(ctx, snapshot, jobs, cfg.reportInterval)
 	})
 
 	producersWg.Go(func() {
-		collectMetrics(ctx, snapshot, time.Duration(cfg.pollInterval)*time.Second)
+		collectMetrics(ctx, snapshot, cfg.pollInterval)
 	})
 
 	zapLogger.Info("agent is running", zap.String("address", cfg.serverAddr), zap.String("log_level", cfg.logLevel))

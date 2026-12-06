@@ -134,7 +134,7 @@ func run(cfg Config) error {
 
 	if persistentStorage, ok := storage.(*repository.PersistentMemStorage); ok {
 		if !isSyncWrite {
-			go persistentStorage.PeriodicSave(ctx, time.Duration(cfg.storeInterval)*time.Second)
+			go persistentStorage.PeriodicSave(ctx, cfg.storeInterval)
 		}
 	}
 
