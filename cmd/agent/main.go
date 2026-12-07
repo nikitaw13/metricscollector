@@ -91,7 +91,7 @@ func collectMetrics(ctx context.Context, snapshot chan []model.Metric, interval 
 
 // run starts the metric pipeline and blocks until SIGINT or SIGTERM is received.
 func run(cfg Config) {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
 	defer stop()
 
 	zapLogger, err := logger.NewLogger(cfg.logLevel)

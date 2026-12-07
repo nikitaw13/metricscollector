@@ -35,7 +35,7 @@ func main() {
 }
 
 func run(cfg Config) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
 	defer stop()
 
 	zapLogger, err := logger.NewLogger(cfg.logLevel)
