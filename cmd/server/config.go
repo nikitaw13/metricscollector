@@ -171,7 +171,7 @@ func LoadConfig() (Config, error) {
 		cfg.cryptoKey = envCryptoKey
 	}
 
-	var configConfigPlaceholder string
+	var configFlagPlaceholder string
 	flag.StringVar(&cfg.serverHTTPAddr, "a", cfg.serverHTTPAddr, "HTTP server endpoint address")
 	flag.StringVar(&cfg.logLevel, "l", cfg.logLevel, "HTTP server log level")
 	flag.Var(config.NewSecondsFlag(&cfg.storeInterval), "i", "interval between periodic saves to disk; zero makes writes synchronous")
@@ -184,7 +184,8 @@ func LoadConfig() (Config, error) {
 	flag.StringVar(&cfg.auditURL, "audit-url", cfg.auditURL, "endpoint that receives audit events")
 	flag.StringVar(&cfg.pprofHTTPAddr, "profiler-addr", cfg.pprofHTTPAddr, "HTTP listen address for pprof endpoints (/debug/pprof)")
 	flag.StringVar(&cfg.cryptoKey, "crypto-key", cfg.cryptoKey, "path to the PEM file with the private key used to decrypt incoming requests")
-	flag.StringVar(&configConfigPlaceholder, "c", "", "path to the JSON config file (the value is scanned before flag registration)")
+	flag.StringVar(&configFlagPlaceholder, "c", "", "path to the JSON config file (the value is scanned before flag registration)")
+	flag.StringVar(&configFlagPlaceholder, "config", "", "path to the JSON config file (the value is scanned before flag registration)")
 	flag.Parse()
 
 	err := cfg.validateConfig()

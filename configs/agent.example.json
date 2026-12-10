@@ -1,0 +1,9 @@
+{
+    "address": "localhost:8080",
+    "log_level": "INFO",
+    "report_interval": "10s",
+    "poll_interval": "2s",
+    "key": "",
+    "rate_limit": 20,
+    "crypto_key": ""
+}

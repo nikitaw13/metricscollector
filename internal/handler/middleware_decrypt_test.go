@@ -41,7 +41,7 @@ func prepareRSAKeys(t *testing.T, filename string) (keyPath string, want *rsa.Pr
 	require.NoError(t, err)
 
 	pemBytes := pem.EncodeToMemory(&pem.Block{
-		Type:  "PUBLIC KEY",
+		Type:  "PRIVATE KEY",
 		Bytes: der,
 	})
 

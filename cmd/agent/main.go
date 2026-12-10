@@ -105,10 +105,10 @@ func run(cfg Config) {
 	if cfg.cryptoKey != "" {
 		publicKey, err = agent.LoadPublicKey(cfg.cryptoKey)
 		if err != nil {
-			zapLogger.Error("failed to parse public key", zap.Error(err))
+			zapLogger.Fatal("failed to parse public key", zap.Error(err))
 
 		}
-		zapLogger.Debug("asymmetric cryptography is enabled", zap.String(cfg.cryptoKey, "filepath"))
+		zapLogger.Debug("asymmetric cryptography is enabled", zap.String("filepath", cfg.cryptoKey))
 	} else {
 		zapLogger.Debug("asymmetric cryptography is disabled")
 	}

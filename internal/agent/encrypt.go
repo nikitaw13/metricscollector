@@ -16,8 +16,9 @@ var (
 	errWrongKeyType = errors.New("the public key is not RSA")
 	errNoKey        = errors.New("no key is provided")
 	errDecodePEM    = errors.New("failed to decode PEM block")
-	gcmNonceSize    = 12
 )
+
+const gcmNonceSize = 12
 
 func LoadPublicKey(keyPath string) (*rsa.PublicKey, error) {
 	file, err := os.ReadFile(keyPath)

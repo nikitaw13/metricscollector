@@ -97,8 +97,7 @@ func run(cfg Config) error {
 
 	auditor, err := audit.New(cfg.auditFile, cfg.auditURL, retryClient)
 	if err != nil {
-		zapLogger.Error("failed to initialize auditor", zap.Error(err))
-		return err
+		zapLogger.Fatal("failed to initialize auditor", zap.Error(err))
 	}
 	defer func() {
 		if err := auditor.Close(); err != nil {
@@ -110,8 +109,7 @@ func run(cfg Config) error {
 	if cfg.cryptoKey != "" {
 		privateKey, err = handler.LoadPrivateKey(cfg.cryptoKey)
 		if err != nil {
-			zapLogger.Error("failed to parse private key", zap.Error(err))
-			return err
+			zapLogger.Fatal("failed to parse private key", zap.Error(err))
 		}
 		zapLogger.Debug("asymmetric cryptography is enabled", zap.String("filepath", cfg.cryptoKey))
 	} else {

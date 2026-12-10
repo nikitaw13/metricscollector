@@ -1,0 +1,14 @@
+{
+    "address": "localhost:8080",
+    "log_level": "INFO",
+    "store_interval": "300s",
+    "store_file": "",
+    "restore": true,
+    "database_dsn": "",
+    "migration_path": "migrations",
+    "key": "",
+    "audit_file": "",
+    "audit_url": "",
+    "profiler_addr": "localhost:6060",
+    "crypto_key": ""
+}

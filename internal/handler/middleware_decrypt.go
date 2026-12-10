@@ -20,7 +20,6 @@ import (
 var (
 	errWrongKeyType = errors.New("the key is not RSA")
 	errDecodePEM    = errors.New("failed to decode PEM block")
-	gcmNonceSize    = 12
 )
 
 func LoadPrivateKey(keyPath string) (*rsa.PrivateKey, error) {
@@ -58,8 +57,8 @@ func (h *MetricsHandler) decryptMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		if len(body) < h.privateKey.Size()+gcmNonceSize {
-			h.logger.Debug("payload is truncated below the RSA block and nonce size", zap.Int("status", http.StatusBadRequest))
+		if len(body) < h.privateKey.Size() {
+			h.logger.Debug("payload is truncated below the RSA block", zap.Int("status", http.StatusBadRequest))
 			http.Error(w, "bad encryption body provided", http.StatusBadRequest)
 			return
 		}
@@ -71,9 +70,6 @@ func (h *MetricsHandler) decryptMiddleware(next http.Handler) http.Handler {
 			http.Error(w, "bad encryption body provided", http.StatusBadRequest)
 			return
 		}
-
-		// Nonce sent by the agent.
-		nonce := body[h.privateKey.Size() : h.privateKey.Size()+gcmNonceSize]
 
 		// AES block cipher from the session key.
 		aesBlock, err := aes.NewCipher(sessionKey)
@@ -91,8 +87,17 @@ func (h *MetricsHandler) decryptMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
+		nonceSize := aesgcm.NonceSize()
+		if len(body) < h.privateKey.Size()+nonceSize {
+			h.logger.Debug("payload is truncated below the RSA block and nonce size", zap.Int("status", http.StatusBadRequest))
+			http.Error(w, "bad encryption body provided", http.StatusBadRequest)
+			return
+		}
+
+		nonce := body[h.privateKey.Size() : h.privateKey.Size()+nonceSize]
+
 		// Decrypt the body; the auth tag is verified and stripped.
-		decodedBytes, err := aesgcm.Open(nil, nonce, body[h.privateKey.Size()+gcmNonceSize:], nil)
+		decodedBytes, err := aesgcm.Open(nil, nonce, body[h.privateKey.Size()+nonceSize:], nil)
 		if err != nil {
 			h.logger.Debug("error decoding a body", zap.Int("status", http.StatusBadRequest), zap.Error(err))
 			http.Error(w, "bad encryption body provided", http.StatusBadRequest)
@@ -100,6 +105,9 @@ func (h *MetricsHandler) decryptMiddleware(next http.Handler) http.Handler {
 		}
 
 		bodyReader := bytes.NewReader(decodedBytes)
+		r.Header.Del("Content-Encoding")
+		r.Header.Del("Content-Length")
+		r.ContentLength = -1
 		r.Body = io.NopCloser(bodyReader)
 		next.ServeHTTP(w, r)
 	})

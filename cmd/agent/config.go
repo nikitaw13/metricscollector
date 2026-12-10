@@ -128,6 +128,7 @@ func LoadConfig() (Config, error) {
 		cfg.cryptoKey = envCryptoKey
 	}
 
+	var configFlagPlaceholder string
 	flag.StringVar(&cfg.serverAddr, "a", cfg.serverAddr, "HTTP server endpoint address")
 	flag.StringVar(&cfg.logLevel, "log", cfg.logLevel, "agent log level")
 	flag.Var(config.NewSecondsFlag(&cfg.reportInterval), "r", "Metrics report interval in seconds")
@@ -135,6 +136,8 @@ func LoadConfig() (Config, error) {
 	flag.StringVar(&cfg.hashKey, "k", cfg.hashKey, "secret key for HMAC-SHA256 body signing")
 	flag.IntVar(&cfg.rateLimit, "l", cfg.rateLimit, "maximum number of concurrent outgoing requests")
 	flag.StringVar(&cfg.cryptoKey, "crypto-key", cfg.cryptoKey, "path to the PEM file with the public key used to encrypt outgoing requests")
+	flag.StringVar(&configFlagPlaceholder, "c", "", "path to the JSON config file (the value is scanned before flag registration)")
+	flag.StringVar(&configFlagPlaceholder, "config", "", "path to the JSON config file (the value is scanned before flag registration)")
 	flag.Parse()
 
 	err := cfg.validateConfig()
