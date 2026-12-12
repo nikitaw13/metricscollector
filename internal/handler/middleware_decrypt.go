@@ -105,7 +105,6 @@ func (h *MetricsHandler) decryptMiddleware(next http.Handler) http.Handler {
 		}
 
 		bodyReader := bytes.NewReader(decodedBytes)
-		r.Header.Del("Content-Encoding")
 		r.Header.Del("Content-Length")
 		r.ContentLength = -1
 		r.Body = io.NopCloser(bodyReader)
