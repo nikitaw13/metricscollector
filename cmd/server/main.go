@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rsa"
 	"errors"
 	"log"
 	"net/http"
@@ -34,7 +35,7 @@ func main() {
 }
 
 func run(cfg Config) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
 	defer stop()
 
 	zapLogger, err := logger.NewLogger(cfg.logLevel)
@@ -96,8 +97,7 @@ func run(cfg Config) error {
 
 	auditor, err := audit.New(cfg.auditFile, cfg.auditURL, retryClient)
 	if err != nil {
-		zapLogger.Error("failed to initialize auditor", zap.Error(err))
-		return err
+		zapLogger.Fatal("failed to initialize auditor", zap.Error(err))
 	}
 	defer func() {
 		if err := auditor.Close(); err != nil {
@@ -105,7 +105,18 @@ func run(cfg Config) error {
 		}
 	}()
 
-	metricsHandler := handler.NewMetricsHandler(cfg.hashKey, svc, zapLogger, auditor)
+	var privateKey *rsa.PrivateKey
+	if cfg.cryptoKey != "" {
+		privateKey, err = handler.LoadPrivateKey(cfg.cryptoKey)
+		if err != nil {
+			zapLogger.Fatal("failed to parse private key", zap.Error(err))
+		}
+		zapLogger.Debug("asymmetric cryptography is enabled", zap.String("filepath", cfg.cryptoKey))
+	} else {
+		zapLogger.Debug("asymmetric cryptography is disabled")
+	}
+
+	metricsHandler := handler.NewMetricsHandler(cfg.hashKey, svc, zapLogger, auditor, privateKey)
 
 	var (
 		router = metricsHandler.Router()
@@ -121,7 +132,7 @@ func run(cfg Config) error {
 
 	if persistentStorage, ok := storage.(*repository.PersistentMemStorage); ok {
 		if !isSyncWrite {
-			go persistentStorage.PeriodicSave(ctx, time.Duration(cfg.storeInterval)*time.Second)
+			go persistentStorage.PeriodicSave(ctx, cfg.storeInterval)
 		}
 	}
 

@@ -85,6 +85,7 @@ func TestSendBatchDeliversAllMetrics(t *testing.T) {
 		ts.URL,
 		client,
 		"",
+		nil,
 		zap.NewNop(),
 	)
 
@@ -190,6 +191,7 @@ func TestRetrySucceedsAfterTransientFailures(t *testing.T) {
 		ts.URL,
 		client,
 		"",
+		nil,
 		zap.NewNop(),
 	)
 
@@ -245,6 +247,7 @@ func TestSendWithHash(t *testing.T) {
 		ts.URL,
 		client,
 		testHashKey,
+		nil,
 		zap.NewNop(),
 	)
 
@@ -281,6 +284,7 @@ func TestSendBatchSkipsEmptyBatch(t *testing.T) {
 		ts.URL,
 		client,
 		"",
+		nil,
 		zap.NewNop(),
 	)
 

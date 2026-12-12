@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rsa"
 	"fmt"
 	"log"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/nikitaw13/metricscollector/internal/logger"
 	"github.com/nikitaw13/metricscollector/internal/model"
 	"github.com/nikitaw13/metricscollector/internal/retry"
+	"go.uber.org/zap"
 )
 
 func main() {
@@ -89,7 +91,7 @@ func collectMetrics(ctx context.Context, snapshot chan []model.Metric, interval 
 
 // run starts the metric pipeline and blocks until SIGINT or SIGTERM is received.
 func run(cfg Config) {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
 	defer stop()
 
 	zapLogger, err := logger.NewLogger(cfg.logLevel)
@@ -99,12 +101,24 @@ func run(cfg Config) {
 
 	var producersWg, workersWg sync.WaitGroup
 
+	var publicKey *rsa.PublicKey
+	if cfg.cryptoKey != "" {
+		publicKey, err = agent.LoadPublicKey(cfg.cryptoKey)
+		if err != nil {
+			zapLogger.Fatal("failed to parse public key", zap.Error(err))
+
+		}
+		zapLogger.Debug("asymmetric cryptography is enabled", zap.String("filepath", cfg.cryptoKey))
+	} else {
+		zapLogger.Debug("asymmetric cryptography is disabled")
+	}
+
 	var (
 		baseURL     = fmt.Sprintf("http://%s", cfg.serverAddr)
 		retryDelays = []time.Duration{1 * time.Second, 3 * time.Second, 5 * time.Second}
 		httpClient  = &http.Client{Timeout: 5 * time.Second}
 		retryClient = retry.New(retryDelays, httpClient, zapLogger)
-		sender      = agent.NewSender(baseURL, retryClient, cfg.hashKey, zapLogger)
+		sender      = agent.NewSender(baseURL, retryClient, cfg.hashKey, publicKey, zapLogger)
 	)
 
 	jobs := make(chan []model.Metric, cfg.rateLimit)
@@ -118,12 +132,14 @@ func run(cfg Config) {
 	snapshot := make(chan []model.Metric, 1)
 
 	producersWg.Go(func() {
-		dispatchSnapshots(ctx, snapshot, jobs, time.Duration(cfg.reportInterval)*time.Second)
+		dispatchSnapshots(ctx, snapshot, jobs, cfg.reportInterval)
 	})
 
 	producersWg.Go(func() {
-		collectMetrics(ctx, snapshot, time.Duration(cfg.pollInterval)*time.Second)
+		collectMetrics(ctx, snapshot, cfg.pollInterval)
 	})
+
+	zapLogger.Info("agent is running", zap.String("address", cfg.serverAddr), zap.String("log_level", cfg.logLevel))
 
 	<-ctx.Done()
 
