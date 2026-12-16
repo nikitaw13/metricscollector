@@ -12,7 +12,7 @@ import (
 	"github.com/nikitaw13/metricscollector/internal/config"
 )
 
-// Config holds the metrics server settings sourced from environment variables and command-line flags.
+// Config holds the metrics server settings sourced from the JSON config file, environment variables, and command-line flags.
 type Config struct {
 	// serverHTTPAddr holds the HTTP listen address.
 	serverHTTPAddr string
@@ -49,6 +49,9 @@ type Config struct {
 
 	// cryptoKey is the path to the PEM file with the private key used to decrypt agent requests.
 	cryptoKey string
+
+	// trustedSubnet is the CIDR subnet that agent requests are accepted from; empty disables the filter.
+	trustedSubnet string
 }
 
 // fileConfig holds config-file settings; a nil pointer means the field is absent from the file.
@@ -65,12 +68,13 @@ type fileConfig struct {
 	AuditURL        *string          `json:"audit_url"`
 	PprofHTTPAddr   *string          `json:"profiler_addr"`
 	CryptoKey       *string          `json:"crypto_key"`
+	TrustedSubnet   *string          `json:"trusted_subnet"`
 }
 
 // LoadConfig loads server settings: defaults first, then the JSON config file, then environment variables, then flags; the result is validated before returning.
 func LoadConfig() (Config, error) {
 	cfg := Config{
-		serverHTTPAddr:  "localhost:8080",
+		serverHTTPAddr:  "127.0.0.1:8080",
 		logLevel:        "INFO",
 		storeInterval:   300 * time.Second,
 		fileStoragePath: "",
@@ -80,8 +84,9 @@ func LoadConfig() (Config, error) {
 		hashKey:         "",
 		auditFile:       "",
 		auditURL:        "",
-		pprofHTTPAddr:   "localhost:6060",
+		pprofHTTPAddr:   "127.0.0.1:6060",
 		cryptoKey:       "",
+		trustedSubnet:   "",
 	}
 
 	envConfigPath, found := os.LookupEnv("CONFIG")
@@ -171,6 +176,11 @@ func LoadConfig() (Config, error) {
 		cfg.cryptoKey = envCryptoKey
 	}
 
+	envTrustedSubnet, found := os.LookupEnv("TRUSTED_SUBNET")
+	if found {
+		cfg.trustedSubnet = envTrustedSubnet
+	}
+
 	var configFlagPlaceholder string
 	flag.StringVar(&cfg.serverHTTPAddr, "a", cfg.serverHTTPAddr, "HTTP server endpoint address")
 	flag.StringVar(&cfg.logLevel, "l", cfg.logLevel, "HTTP server log level")
@@ -186,6 +196,7 @@ func LoadConfig() (Config, error) {
 	flag.StringVar(&cfg.cryptoKey, "crypto-key", cfg.cryptoKey, "path to the PEM file with the private key used to decrypt incoming requests")
 	flag.StringVar(&configFlagPlaceholder, "c", "", "path to the JSON config file (the value is scanned before flag registration)")
 	flag.StringVar(&configFlagPlaceholder, "config", "", "path to the JSON config file (the value is scanned before flag registration)")
+	flag.StringVar(&cfg.trustedSubnet, "t", cfg.trustedSubnet, "CIDR subnet trusted for incoming agent requests (empty disables filtering)")
 	flag.Parse()
 
 	err := cfg.validateConfig()
@@ -196,10 +207,10 @@ func LoadConfig() (Config, error) {
 	return cfg, nil
 }
 
-// validateConfig reports invalid settings, such as a negative store interval.
+// validateConfig reports invalid or missing settings before the server starts.
 func (cfg Config) validateConfig() error {
 	if cfg.storeInterval < 0 {
-		return fmt.Errorf("interval in seconds between periodic saves to disk must not be negative: %d", cfg.storeInterval)
+		return fmt.Errorf("store interval must not be negative: %s", cfg.storeInterval)
 	}
 	return nil
 }
@@ -259,6 +270,9 @@ func parseConfigFile(filename string, cfg *Config) error {
 	}
 	if fileCfg.CryptoKey != nil {
 		cfg.cryptoKey = *fileCfg.CryptoKey
+	}
+	if fileCfg.TrustedSubnet != nil {
+		cfg.trustedSubnet = *fileCfg.TrustedSubnet
 	}
 
 	return nil

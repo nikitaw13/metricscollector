@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -292,4 +293,45 @@ func TestSendBatchSkipsEmptyBatch(t *testing.T) {
 	sender.SendBatch([]model.Metric{})
 
 	assert.Equal(t, int32(0), requestCount.Load(), "no requests expected for an empty batch")
+}
+
+func TestSendBatchSetsXRealIPHeader(t *testing.T) {
+	t.Parallel()
+
+	var mu sync.Mutex
+	var realIP string
+
+	testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		realIP = r.Header.Get("X-Real-IP")
+		mu.Unlock()
+	})
+
+	ts := httptest.NewServer(testHandler)
+	defer ts.Close()
+
+	retries := []time.Duration{1 * time.Millisecond, 3 * time.Millisecond, 5 * time.Millisecond}
+	client := retry.New(
+		retries,
+		&http.Client{Timeout: 5 * time.Second},
+		zap.NewNop(),
+	)
+	sender := NewSender(
+		ts.URL,
+		client,
+		"",
+		nil,
+		zap.NewNop(),
+	)
+
+	gaugeValue := 42.5
+	counterDelta := int64(7)
+	batch := []model.Metric{
+		{ID: "retry_gauge", Type: model.Gauge, Value: &gaugeValue},
+		{ID: "retry_counter", Type: model.Counter, Delta: &counterDelta},
+	}
+
+	sender.SendBatch(batch)
+	assert.NotEmpty(t, realIP, "SendBatch() must set the X-Real-IP header")
+	assert.NotNil(t, net.ParseIP(realIP), "X-Real-IP header must contain a valid IP address")
 }

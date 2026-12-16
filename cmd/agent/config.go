@@ -50,7 +50,7 @@ type fileConfig struct {
 // LoadConfig loads agent settings: defaults first, then the JSON config file, then environment variables, then flags; the result is validated before returning.
 func LoadConfig() (Config, error) {
 	cfg := Config{
-		serverAddr:     "localhost:8080",
+		serverAddr:     "127.0.0.1:8080",
 		logLevel:       "INFO",
 		reportInterval: 10 * time.Second,
 		pollInterval:   2 * time.Second,

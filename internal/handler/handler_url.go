@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -16,21 +17,23 @@ import (
 
 // MetricsHandler serves HTTP requests for reading and updating metrics.
 type MetricsHandler struct {
-	hashKey    string
-	service    Service
-	logger     *zap.Logger
-	auditor    Auditor
-	privateKey *rsa.PrivateKey
+	hashKey       string
+	service       Service
+	logger        *zap.Logger
+	auditor       Auditor
+	privateKey    *rsa.PrivateKey
+	trustedSubnet *net.IPNet
 }
 
 // NewMetricsHandler creates a MetricsHandler with the provided signing key, service, and logger.
-func NewMetricsHandler(hashKey string, service Service, logger *zap.Logger, auditor Auditor, privateKey *rsa.PrivateKey) *MetricsHandler {
+func NewMetricsHandler(hashKey string, service Service, logger *zap.Logger, auditor Auditor, privateKey *rsa.PrivateKey, trustedSubnet *net.IPNet) *MetricsHandler {
 	return &MetricsHandler{
-		hashKey:    hashKey,
-		service:    service,
-		logger:     logger,
-		auditor:    auditor,
-		privateKey: privateKey,
+		hashKey:       hashKey,
+		service:       service,
+		logger:        logger,
+		auditor:       auditor,
+		privateKey:    privateKey,
+		trustedSubnet: trustedSubnet,
 	}
 }
 

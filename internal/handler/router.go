@@ -9,6 +9,9 @@ import (
 func (h *MetricsHandler) Router() *chi.Mux {
 	router := chi.NewRouter()
 	router.Use(loggingMiddleware(h.logger))
+	if h.trustedSubnet != nil {
+		router.Use(h.trustedSubnetMiddleware)
+	}
 	if h.privateKey != nil {
 		router.Use(h.decryptMiddleware)
 	}

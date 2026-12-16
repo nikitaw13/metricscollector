@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -116,7 +117,18 @@ func run(cfg Config) error {
 		zapLogger.Debug("asymmetric cryptography is disabled")
 	}
 
-	metricsHandler := handler.NewMetricsHandler(cfg.hashKey, svc, zapLogger, auditor, privateKey)
+	var trustedSubnet *net.IPNet
+	if cfg.trustedSubnet != "" {
+		_, trustedSubnet, err = net.ParseCIDR(cfg.trustedSubnet)
+		if err != nil {
+			zapLogger.Fatal("failed to parse trusted subnet", zap.Error(err))
+		}
+		zapLogger.Debug("trusted subnet filtering is enabled", zap.String("trusted_subnet", trustedSubnet.String()))
+	} else {
+		zapLogger.Debug("trusted subnet filtering is disabled")
+	}
+
+	metricsHandler := handler.NewMetricsHandler(cfg.hashKey, svc, zapLogger, auditor, privateKey, trustedSubnet)
 
 	var (
 		router = metricsHandler.Router()
