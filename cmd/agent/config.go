@@ -34,6 +34,9 @@ type Config struct {
 
 	// cryptoKey is the path to the PEM file with the public key used to encrypt agent requests.
 	cryptoKey string
+
+	// grpcAddr holds the gRPC server address; empty disables sending.
+	grpcAddr string
 }
 
 // fileConfig holds config-file settings; a nil pointer means the field is absent from the file.
@@ -45,6 +48,7 @@ type fileConfig struct {
 	HashKey        *string          `json:"key"`
 	RateLimit      *int             `json:"rate_limit"`
 	CryptoKey      *string          `json:"crypto_key"`
+	GRPCAddr       *string          `json:"grpc_address"`
 }
 
 // LoadConfig loads agent settings: defaults first, then the JSON config file, then environment variables, then flags; the result is validated before returning.
@@ -57,6 +61,7 @@ func LoadConfig() (Config, error) {
 		hashKey:        "",
 		rateLimit:      20,
 		cryptoKey:      "",
+		grpcAddr:       "",
 	}
 
 	envConfigPath, found := os.LookupEnv("CONFIG")
@@ -128,6 +133,11 @@ func LoadConfig() (Config, error) {
 		cfg.cryptoKey = envCryptoKey
 	}
 
+	envGRPCAddress, found := os.LookupEnv("GRPC_ADDRESS")
+	if found {
+		cfg.grpcAddr = envGRPCAddress
+	}
+
 	var configFlagPlaceholder string
 	flag.StringVar(&cfg.serverAddr, "a", cfg.serverAddr, "HTTP server endpoint address")
 	flag.StringVar(&cfg.logLevel, "log", cfg.logLevel, "agent log level")
@@ -138,6 +148,7 @@ func LoadConfig() (Config, error) {
 	flag.StringVar(&cfg.cryptoKey, "crypto-key", cfg.cryptoKey, "path to the PEM file with the public key used to encrypt outgoing requests")
 	flag.StringVar(&configFlagPlaceholder, "c", "", "path to the JSON config file (the value is scanned before flag registration)")
 	flag.StringVar(&configFlagPlaceholder, "config", "", "path to the JSON config file (the value is scanned before flag registration)")
+	flag.StringVar(&cfg.grpcAddr, "g", cfg.grpcAddr, "address of the gRPC server (empty disables)")
 	flag.Parse()
 
 	err := cfg.validateConfig()
@@ -204,6 +215,9 @@ func parseConfigFile(filename string, cfg *Config) error {
 	}
 	if fileCfg.CryptoKey != nil {
 		cfg.cryptoKey = *fileCfg.CryptoKey
+	}
+	if fileCfg.GRPCAddr != nil {
+		cfg.grpcAddr = *fileCfg.GRPCAddr
 	}
 
 	return nil

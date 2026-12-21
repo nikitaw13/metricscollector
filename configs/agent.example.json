@@ -5,5 +5,6 @@
     "poll_interval": "2s",
     "key": "",
     "rate_limit": 20,
-    "crypto_key": ""
+    "crypto_key": "",
+    "grpc_address": ""
 }

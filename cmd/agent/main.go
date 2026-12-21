@@ -15,8 +15,11 @@ import (
 	"github.com/nikitaw13/metricscollector/internal/agent"
 	"github.com/nikitaw13/metricscollector/internal/logger"
 	"github.com/nikitaw13/metricscollector/internal/model"
+	pb "github.com/nikitaw13/metricscollector/internal/proto"
 	"github.com/nikitaw13/metricscollector/internal/retry"
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
@@ -31,7 +34,7 @@ func main() {
 }
 
 // worker consumes metric batches from the jobs channel and sends them to the server.
-func worker(sender *agent.Sender, jobs <-chan []model.Metric) {
+func worker(sender agent.Sender, jobs <-chan []model.Metric) {
 	for batch := range jobs {
 		sender.SendBatch(batch)
 	}
@@ -106,7 +109,6 @@ func run(cfg Config) {
 		publicKey, err = agent.LoadPublicKey(cfg.cryptoKey)
 		if err != nil {
 			zapLogger.Fatal("failed to parse public key", zap.Error(err))
-
 		}
 		zapLogger.Debug("asymmetric cryptography is enabled", zap.String("filepath", cfg.cryptoKey))
 	} else {
@@ -118,8 +120,21 @@ func run(cfg Config) {
 		retryDelays = []time.Duration{1 * time.Second, 3 * time.Second, 5 * time.Second}
 		httpClient  = &http.Client{Timeout: 5 * time.Second}
 		retryClient = retry.New(retryDelays, httpClient, zapLogger)
-		sender      = agent.NewSender(baseURL, retryClient, cfg.hashKey, publicKey, zapLogger)
 	)
+	var sender agent.Sender
+	if cfg.grpcAddr != "" {
+		conn, err := grpc.NewClient(cfg.grpcAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			zapLogger.Fatal("failed to create a gRPC channel", zap.Error(err))
+		}
+		defer conn.Close()
+
+		client := pb.NewMetricsClient(conn)
+		sender = agent.NewSenderGRPC(client, cfg.grpcAddr, zapLogger)
+	} else {
+		sender = agent.NewSenderHTTP(baseURL, retryClient, cfg.hashKey, publicKey, zapLogger)
+
+	}
 
 	jobs := make(chan []model.Metric, cfg.rateLimit)
 

@@ -82,7 +82,7 @@ func TestSendBatchDeliversAllMetrics(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender := NewSender(
+	sender := NewSenderHTTP(
 		ts.URL,
 		client,
 		"",
@@ -188,7 +188,7 @@ func TestRetrySucceedsAfterTransientFailures(t *testing.T) {
 		&http.Client{Timeout: 5 * time.Second, Transport: rt},
 		zap.NewNop(),
 	)
-	sender := NewSender(
+	sender := NewSenderHTTP(
 		ts.URL,
 		client,
 		"",
@@ -244,7 +244,7 @@ func TestSendWithHash(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender := NewSender(
+	sender := NewSenderHTTP(
 		ts.URL,
 		client,
 		testHashKey,
@@ -281,7 +281,7 @@ func TestSendBatchSkipsEmptyBatch(t *testing.T) {
 		&http.Client{Timeout: 5 * time.Second},
 		zap.NewNop(),
 	)
-	sender := NewSender(
+	sender := NewSenderHTTP(
 		ts.URL,
 		client,
 		"",
@@ -316,7 +316,7 @@ func TestSendBatchSetsXRealIPHeader(t *testing.T) {
 		&http.Client{Timeout: 5 * time.Second},
 		zap.NewNop(),
 	)
-	sender := NewSender(
+	sender := NewSenderHTTP(
 		ts.URL,
 		client,
 		"",

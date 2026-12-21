@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/url"
 
 	"github.com/nikitaw13/metricscollector/internal/model"
 	"github.com/nikitaw13/metricscollector/internal/sign"
@@ -19,9 +17,9 @@ type httpClient interface {
 	Do(req *http.Request) (*http.Response, error)
 }
 
-// Sender is responsible for sending collected metrics to the server
+// SenderHTTP is responsible for sending collected metrics to the server
 // as a single batched HTTP POST request.
-type Sender struct {
+type SenderHTTP struct {
 	baseURL   string
 	client    httpClient
 	hashKey   string
@@ -29,9 +27,9 @@ type Sender struct {
 	logger    *zap.Logger
 }
 
-// NewSender creates a Sender with the given base URL, HTTP client, and signing key.
-func NewSender(baseURL string, client httpClient, hashKey string, publicKey *rsa.PublicKey, logger *zap.Logger) *Sender {
-	return &Sender{
+// NewSenderHTTP creates a SenderHTTP with the given base URL, HTTP client, and signing key.
+func NewSenderHTTP(baseURL string, client httpClient, hashKey string, publicKey *rsa.PublicKey, logger *zap.Logger) *SenderHTTP {
+	return &SenderHTTP{
 		baseURL:   baseURL,
 		client:    client,
 		hashKey:   hashKey,
@@ -41,7 +39,7 @@ func NewSender(baseURL string, client httpClient, hashKey string, publicKey *rsa
 }
 
 // SendBatch sends the given metric batch to the server as a single HTTP POST request.
-func (s *Sender) SendBatch(metrics []model.Metric) {
+func (s *SenderHTTP) SendBatch(metrics []model.Metric) {
 	if len(metrics) == 0 {
 		s.logger.Debug("empty metrics batch, skipping send")
 		return
@@ -69,37 +67,11 @@ func (s *Sender) SendBatch(metrics []model.Metric) {
 		}
 	}
 
-	// Resolve the local outgoing IP via a UDP dial: no packet is sent, the kernel only resolves the route to the server.
-	u, err := url.Parse(s.baseURL)
+	localIP, err := getLocalIP(s.baseURL)
 	if err != nil {
-		s.logger.Error("failed to parse a base url", zap.Error(err))
+		s.logger.Error("failed to get local ip", zap.Error(err))
 		return
 	}
-
-	var (
-		port         = u.Port()
-		fallbackPort = "8888"
-	)
-	if port == "" {
-		// Any valid port works: the UDP dial sends no packets, the kernel only resolves the route.
-		port = fallbackPort
-	}
-
-	conn, err := net.Dial("udp", net.JoinHostPort(u.Hostname(), port))
-	if err != nil {
-		s.logger.Error("failed to resolve the local outgoing IP", zap.Error(err))
-		return
-	}
-
-	var localIP net.IP
-	if local, ok := conn.LocalAddr().(*net.UDPAddr); ok {
-		localIP = local.IP
-	} else {
-		s.logger.Error("unexpected local address type")
-		return
-	}
-
-	conn.Close()
 
 	req, err := http.NewRequest(
 		http.MethodPost,
@@ -114,7 +86,7 @@ func (s *Sender) SendBatch(metrics []model.Metric) {
 	if s.hashKey != "" {
 		req.Header.Set("HashSHA256", sign.HMAC(s.hashKey, jsonBody))
 	}
-	req.Header.Set("X-Real-IP", localIP.String())
+	req.Header.Set(trustedIP, localIP.String())
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	req.Header.Set("Content-Encoding", "gzip")
 

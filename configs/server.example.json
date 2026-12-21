@@ -11,5 +11,6 @@
     "audit_url": "",
     "profiler_addr": "127.0.0.1:6060",
     "crypto_key": "",
-    "trusted_subnet": ""
+    "trusted_subnet": "",
+    "grpc_address": ""
 }
