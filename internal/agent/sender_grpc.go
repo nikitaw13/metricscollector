@@ -26,7 +26,7 @@ func NewSenderGRPC(client pb.MetricsClient, grpcAddress string, logger *zap.Logg
 }
 
 // SendBatch converts the metric batch to pb.Metric values and sends them in a single UpdateMetrics RPC.
-func (s *SenderGRPC) SendBatch(metrics []model.Metric) {
+func (s *SenderGRPC) SendBatch(ctx context.Context, metrics []model.Metric) {
 	if len(metrics) == 0 {
 		return
 	}
@@ -56,14 +56,19 @@ func (s *SenderGRPC) SendBatch(metrics []model.Metric) {
 				zap.String("metric_id", metric.ID),
 				zap.String("metric_type", metric.Type),
 			)
+			continue
 		}
 		pbMetrics = append(pbMetrics, pbMetric)
+	}
+
+	if len(pbMetrics) == 0 {
+		return
 	}
 
 	req := pb.UpdateMetricsRequest_builder{
 		Metrics: pbMetrics,
 	}.Build()
-	timeoutCtx, cancel := context.WithTimeoutCause(context.Background(), grpcTimeout, context.DeadlineExceeded)
+	timeoutCtx, cancel := context.WithTimeout(ctx, grpcTimeout)
 	defer cancel()
 
 	localIP, err := getLocalIP(s.grpcAddress)
@@ -73,9 +78,9 @@ func (s *SenderGRPC) SendBatch(metrics []model.Metric) {
 	}
 
 	md := metadata.New(map[string]string{trustedIP: localIP.String()})
-	ctx := metadata.NewOutgoingContext(timeoutCtx, md)
+	ctxOutgoing := metadata.NewOutgoingContext(timeoutCtx, md)
 
-	_, err = s.client.UpdateMetrics(ctx, req)
+	_, err = s.client.UpdateMetrics(ctxOutgoing, req)
 	if err != nil {
 		s.logger.Warn("update metrics failed", zap.Error(err))
 	}

@@ -12,6 +12,7 @@ import (
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -21,12 +22,14 @@ func TestNewServer(t *testing.T) {
 	defer ctrl.Finish()
 
 	service := mocks.NewMockService(ctrl)
+	auditor := mocks.NewMockAuditor(ctrl)
 	logger := zap.NewNop()
 
-	srv := NewServer(service, logger)
+	srv := NewServer(service, auditor, logger)
 
 	assert.NotNil(t, srv)
 	assert.Equal(t, service, srv.service)
+	assert.Equal(t, auditor, srv.auditor)
 	assert.Equal(t, logger, srv.logger)
 }
 
@@ -34,34 +37,38 @@ func TestServer_UpdateMetrics(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name      string
-		metrics   []*pb.Metric
-		setupMock func(m *mocks.MockService)
-		wantCode  codes.Code
+		name        string
+		metrics     []*pb.Metric
+		setupMock   func(svc *mocks.MockService, aud *mocks.MockAuditor)
+		wantCode    codes.Code
+		wantAudited bool
 	}{
 		{
-			name: "valid batch is stored",
+			name: "valid batch is stored and audited",
 			metrics: []*pb.Metric{
 				gaugeMetric("g1", 1.5),
 				counterMetric("c1", 3),
 			},
-			setupMock: func(m *mocks.MockService) {
-				m.EXPECT().UpdateMetricsBatch(
+			setupMock: func(svc *mocks.MockService, aud *mocks.MockAuditor) {
+				svc.EXPECT().UpdateMetricsBatch(
 					gomock.Any(),
 					[]model.Metric{
 						{ID: "g1", Type: model.Gauge, Value: new(1.5)},
 						{ID: "c1", Type: model.Counter, Delta: new(int64(3))},
 					},
 				).Return(nil)
+				aud.EXPECT().Notify(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
 			},
-			wantCode: codes.OK,
+			wantCode:    codes.OK,
+			wantAudited: true,
 		},
 		{
-			name:     "service failure returns internal error",
+			name:     "service failure returns internal error and skips audit",
 			metrics:  []*pb.Metric{gaugeMetric("g1", 1.5)},
 			wantCode: codes.Internal,
-			setupMock: func(m *mocks.MockService) {
-				m.EXPECT().UpdateMetricsBatch(gomock.Any(), gomock.Any()).Return(assert.AnError)
+			setupMock: func(svc *mocks.MockService, aud *mocks.MockAuditor) {
+				svc.EXPECT().UpdateMetricsBatch(gomock.Any(), gomock.Any()).Return(assert.AnError)
+				aud.EXPECT().Notify(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 			},
 		},
 		{
@@ -77,17 +84,20 @@ func TestServer_UpdateMetrics(t *testing.T) {
 			t.Parallel()
 			ctrl := gomock.NewController(t)
 			mockSvc := mocks.NewMockService(ctrl)
+			mockAud := mocks.NewMockAuditor(ctrl)
 
 			if tt.setupMock == nil {
 				mockSvc.EXPECT().UpdateMetricsBatch(gomock.Any(), gomock.Any()).Times(0)
+				mockAud.EXPECT().Notify(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
 			} else {
-				tt.setupMock(mockSvc)
+				tt.setupMock(mockSvc, mockAud)
 			}
 
-			srv := NewServer(mockSvc, zap.NewNop())
+			srv := NewServer(mockSvc, mockAud, zap.NewNop())
 
+			ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("X-Real-IP", "192.168.1.10"))
 			req := pb.UpdateMetricsRequest_builder{Metrics: tt.metrics}.Build()
-			resp, err := srv.UpdateMetrics(context.Background(), req)
+			resp, err := srv.UpdateMetrics(ctx, req)
 
 			assert.Equal(t, tt.wantCode, status.Code(err))
 			if tt.wantCode == codes.OK {

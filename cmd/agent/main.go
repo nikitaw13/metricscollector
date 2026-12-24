@@ -34,9 +34,9 @@ func main() {
 }
 
 // worker consumes metric batches from the jobs channel and sends them to the server.
-func worker(sender agent.Sender, jobs <-chan []model.Metric) {
+func worker(ctx context.Context, sender agent.Sender, jobs <-chan []model.Metric) {
 	for batch := range jobs {
-		sender.SendBatch(batch)
+		sender.SendBatch(ctx, batch)
 	}
 }
 
@@ -140,7 +140,7 @@ func run(cfg Config) {
 
 	for workerNum := 1; workerNum <= cfg.rateLimit; workerNum++ {
 		workersWg.Go(func() {
-			worker(sender, jobs)
+			worker(ctx, sender, jobs)
 		})
 	}
 

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"crypto/rsa"
 	"encoding/json"
 	"fmt"
@@ -39,7 +40,7 @@ func NewSenderHTTP(baseURL string, client httpClient, hashKey string, publicKey 
 }
 
 // SendBatch sends the given metric batch to the server as a single HTTP POST request.
-func (s *SenderHTTP) SendBatch(metrics []model.Metric) {
+func (s *SenderHTTP) SendBatch(ctx context.Context, metrics []model.Metric) {
 	if len(metrics) == 0 {
 		s.logger.Debug("empty metrics batch, skipping send")
 		return
@@ -73,7 +74,8 @@ func (s *SenderHTTP) SendBatch(metrics []model.Metric) {
 		return
 	}
 
-	req, err := http.NewRequest(
+	req, err := http.NewRequestWithContext(
+		ctx,
 		http.MethodPost,
 		updatesURL,
 		bytes.NewReader(compressedBody),
@@ -98,6 +100,7 @@ func (s *SenderHTTP) SendBatch(metrics []model.Metric) {
 	if resp.StatusCode == http.StatusForbidden {
 		s.logger.Error("server rejected the request: agent IP is outside the trusted subnet",
 			zap.Int("status", resp.StatusCode), zap.String("server", updatesURL), zap.String("source_ip", localIP.String()))
+		drainAndCloseResponse(resp)
 		return
 	}
 

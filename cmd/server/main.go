@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rsa"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -125,7 +126,7 @@ func run(cfg Config) error {
 	if cfg.trustedSubnet != "" {
 		_, trustedSubnet, err = net.ParseCIDR(cfg.trustedSubnet)
 		if err != nil {
-			zapLogger.Fatal("failed to parse trusted subnet", zap.Error(err))
+			return fmt.Errorf("failed to parse trusted subnet: %w", err)
 		}
 		zapLogger.Debug("trusted subnet filtering is enabled", zap.String("trusted_subnet", trustedSubnet.String()))
 	} else {
@@ -172,11 +173,10 @@ func run(cfg Config) error {
 	var grpcServer *grpc.Server
 
 	if trustedSubnet != nil {
-		grpcServer = grpc.NewServer(grpc.UnaryInterceptor(
-			func(ctx context.Context, req any, info *grpc.UnaryServerInfo, grpcHandler grpc.UnaryHandler) (any, error) {
-				return grpcserver.TrustedSubnetInterceptor(ctx, req, info, trustedSubnet, grpcHandler)
-			},
-		))
+		grpcServer = grpc.NewServer(
+			grpc.UnaryInterceptor(
+				grpcserver.NewTrustedSubnetInterceptor(trustedSubnet)),
+		)
 	} else {
 		grpcServer = grpc.NewServer()
 	}
@@ -189,7 +189,7 @@ func run(cfg Config) error {
 				grpcErr <- err
 				return
 			}
-			proto.RegisterMetricsServer(grpcServer, grpcserver.NewServer(svc, zapLogger))
+			proto.RegisterMetricsServer(grpcServer, grpcserver.NewServer(svc, auditor, zapLogger))
 
 			if err := grpcServer.Serve(grpcListener); err != nil {
 				grpcErr <- err

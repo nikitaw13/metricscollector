@@ -36,13 +36,13 @@ func TestMetricsHandler_trustedSubnetMiddleware(t *testing.T) {
 			name:           "missing X-Real-IP header",
 			trustedSubnet:  "172.24.230.0/23",
 			sourceIP:       "",
-			wantStatusCode: http.StatusInternalServerError,
+			wantStatusCode: http.StatusForbidden,
 		},
 		{
 			name:           "X-Real-IP header is invalid",
 			trustedSubnet:  "10.216.96.0/20",
 			sourceIP:       "rubbish",
-			wantStatusCode: http.StatusInternalServerError,
+			wantStatusCode: http.StatusForbidden,
 		},
 	}
 	for _, tt := range tests {
@@ -63,4 +63,53 @@ func TestMetricsHandler_trustedSubnetMiddleware(t *testing.T) {
 			assert.Equal(t, tt.wantStatusCode, rec.Code)
 		})
 	}
+}
+
+func TestRouterTrustedSubnet(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name           string
+		trustedSubnet  *net.IPNet
+		sourceIP       string
+		wantStatusCode int
+	}{
+		{
+			name:           "nil subnet passes requests without the header",
+			trustedSubnet:  nil,
+			sourceIP:       "",
+			wantStatusCode: http.StatusBadRequest,
+		},
+		{
+			name:           "set subnet rejects requests without the header",
+			trustedSubnet:  mustParseCIDR(t, "192.168.0.0/24"),
+			sourceIP:       "",
+			wantStatusCode: http.StatusForbidden,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := NewMetricsHandler("", nil, zap.NewNop(), nil, nil, tt.trustedSubnet)
+			router := h.Router()
+
+			body := strings.NewReader(`[{"id":"","type":"gauge","value":1}]`)
+			req := httptest.NewRequest(http.MethodPost, "/updates/", body)
+			req.Header.Set("Content-Type", "application/json")
+			if tt.sourceIP != "" {
+				req.Header.Set("X-Real-IP", tt.sourceIP)
+			}
+			rec := httptest.NewRecorder()
+
+			router.ServeHTTP(rec, req)
+			assert.Equal(t, tt.wantStatusCode, rec.Code)
+		})
+	}
+}
+
+func mustParseCIDR(t *testing.T, cidr string) *net.IPNet {
+	t.Helper()
+	_, subnet, err := net.ParseCIDR(cidr)
+	require.NoError(t, err)
+	return subnet
 }

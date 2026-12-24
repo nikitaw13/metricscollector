@@ -90,7 +90,7 @@ func TestSendBatchDeliversAllMetrics(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender.SendBatch(batch)
+	sender.SendBatch(t.Context(), batch)
 
 	assert.Equal(t, 1, requestCount, "SendBatch() must send exactly one batch request")
 
@@ -196,7 +196,7 @@ func TestRetrySucceedsAfterTransientFailures(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender.SendBatch(batch)
+	sender.SendBatch(t.Context(), batch)
 
 	assert.Equal(t, 3, len(rt.attempts), "two failed attempts plus one successful retry expected")
 	assert.True(t, received["retry_gauge"], "gauge must be delivered after retries")
@@ -252,7 +252,7 @@ func TestSendWithHash(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender.SendBatch(batch)
+	sender.SendBatch(t.Context(), batch)
 
 	hasher := hmac.New(sha256.New, []byte(testHashKey))
 	hasher.Write(plainBody)
@@ -289,8 +289,8 @@ func TestSendBatchSkipsEmptyBatch(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender.SendBatch(nil)
-	sender.SendBatch([]model.Metric{})
+	sender.SendBatch(t.Context(), nil)
+	sender.SendBatch(t.Context(), []model.Metric{})
 
 	assert.Equal(t, int32(0), requestCount.Load(), "no requests expected for an empty batch")
 }
@@ -331,7 +331,7 @@ func TestSendBatchSetsXRealIPHeader(t *testing.T) {
 		{ID: "retry_counter", Type: model.Counter, Delta: &counterDelta},
 	}
 
-	sender.SendBatch(batch)
+	sender.SendBatch(t.Context(), batch)
 	assert.NotEmpty(t, realIP, "SendBatch() must set the X-Real-IP header")
 	assert.NotNil(t, net.ParseIP(realIP), "X-Real-IP header must contain a valid IP address")
 }

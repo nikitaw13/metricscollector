@@ -86,12 +86,23 @@ func TestSenderGRPC_SendBatch(t *testing.T) {
 			},
 		},
 		{
-			name: "nil value is skipped",
+			name: "fully filtered batch skips the rpc",
 			metrics: []model.Metric{
 				{ID: "g1", Type: model.Gauge, Value: nil},
 			},
-			wantCalls:   1,
-			wantMetrics: []*pb.Metric{},
+			wantCalls:   0,
+			wantMetrics: nil,
+		},
+		{
+			name: "unknown metric type is discarded",
+			metrics: []model.Metric{
+				{ID: "g1", Type: model.Gauge, Value: new(1.5)},
+				{ID: "x1", Type: "rubbish"},
+			},
+			wantCalls: 1,
+			wantMetrics: []*pb.Metric{
+				pb.Metric_builder{Id: "g1", Type: pb.Metric_GAUGE, Value: 1.5}.Build(),
+			},
 		},
 		{
 			name: "server error does not panic",
@@ -113,7 +124,7 @@ func TestSenderGRPC_SendBatch(t *testing.T) {
 			}
 			sender := NewSenderGRPC(mockClient, "127.0.0.1:50051", zap.NewNop())
 
-			sender.SendBatch(tt.metrics)
+			sender.SendBatch(t.Context(), tt.metrics)
 
 			assert.Equal(t, tt.wantCalls, mockClient.calls)
 			if tt.wantCalls > 0 {
@@ -123,6 +134,9 @@ func TestSenderGRPC_SendBatch(t *testing.T) {
 					for i, want := range tt.wantMetrics {
 						got := mockClient.lastReq.GetMetrics()[i]
 						assert.Equal(t, want.GetId(), got.GetId())
+						assert.Equal(t, want.GetType(), got.GetType())
+						assert.Equal(t, want.GetValue(), got.GetValue())
+						assert.Equal(t, want.GetDelta(), got.GetDelta())
 					}
 				}
 			}
@@ -137,7 +151,7 @@ func TestSenderGRPC_SendBatch_Metadata(t *testing.T) {
 	}
 	sender := NewSenderGRPC(mockClient, "127.0.0.1:50051", zap.NewNop())
 
-	sender.SendBatch([]model.Metric{
+	sender.SendBatch(t.Context(), []model.Metric{
 		{ID: "g1", Type: model.Gauge, Value: new(1.5)},
 	})
 
