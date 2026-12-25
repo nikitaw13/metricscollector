@@ -7,7 +7,6 @@ import (
 	"github.com/nikitaw13/metricscollector/internal/netutil"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -20,14 +19,7 @@ func TrustedSubnetInterceptor(
 	trustedSubnet *net.IPNet,
 	handler grpc.UnaryHandler,
 ) (any, error) {
-	var sourceIP string
-	md, ok := metadata.FromIncomingContext(ctx)
-	if ok {
-		values := md.Get("X-Real-IP")
-		if len(values) > 0 {
-			sourceIP = values[0]
-		}
-	}
+	sourceIP := clientIPFromMetadata(ctx)
 	if !netutil.IPInSubnet(trustedSubnet, sourceIP) {
 		return nil, status.Error(codes.PermissionDenied, "access is forbidden")
 	}

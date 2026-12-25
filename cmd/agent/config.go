@@ -12,6 +12,8 @@ import (
 	"github.com/nikitaw13/metricscollector/internal/config"
 )
 
+const drainTimeout = 10 * time.Second
+
 // Config holds the metrics agent settings sourced from environment variables and command-line flags.
 type Config struct {
 	// serverAddr holds the HTTP address of the metrics server (-a).

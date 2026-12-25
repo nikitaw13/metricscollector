@@ -137,10 +137,12 @@ func run(cfg Config) {
 	}
 
 	jobs := make(chan []model.Metric, cfg.rateLimit)
+	ctxWorkers, cancelWorkers := context.WithCancel(context.Background())
+	defer cancelWorkers()
 
 	for workerNum := 1; workerNum <= cfg.rateLimit; workerNum++ {
 		workersWg.Go(func() {
-			worker(ctx, sender, jobs)
+			worker(ctxWorkers, sender, jobs)
 		})
 	}
 
@@ -161,5 +163,16 @@ func run(cfg Config) {
 	// Wait for the producers, then close jobs so the workers drain the remaining batches and exit.
 	producersWg.Wait()
 	close(jobs)
-	workersWg.Wait()
+
+	workersDone := make(chan struct{})
+	go func() {
+		workersWg.Wait()
+		close(workersDone)
+	}()
+
+	select {
+	case <-workersDone:
+	case <-time.After(drainTimeout):
+		cancelWorkers()
+	}
 }

@@ -37,11 +37,10 @@ func TestServer_UpdateMetrics(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name        string
-		metrics     []*pb.Metric
-		setupMock   func(svc *mocks.MockService, aud *mocks.MockAuditor)
-		wantCode    codes.Code
-		wantAudited bool
+		name      string
+		metrics   []*pb.Metric
+		setupMock func(svc *mocks.MockService, aud *mocks.MockAuditor)
+		wantCode  codes.Code
 	}{
 		{
 			name: "valid batch is stored and audited",
@@ -57,10 +56,16 @@ func TestServer_UpdateMetrics(t *testing.T) {
 						{ID: "c1", Type: model.Counter, Delta: new(int64(3))},
 					},
 				).Return(nil)
-				aud.EXPECT().Notify(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+				aud.EXPECT().Notify(
+					gomock.Any(),
+					[]model.Metric{
+						{ID: "g1", Type: model.Gauge, Value: new(1.5)},
+						{ID: "c1", Type: model.Counter, Delta: new(int64(3))},
+					},
+					"192.168.1.10",
+				).Return(nil)
 			},
-			wantCode:    codes.OK,
-			wantAudited: true,
+			wantCode: codes.OK,
 		},
 		{
 			name:     "service failure returns internal error and skips audit",
