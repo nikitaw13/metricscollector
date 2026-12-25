@@ -156,7 +156,13 @@ func run(cfg Config) {
 		collectMetrics(ctx, snapshot, cfg.pollInterval)
 	})
 
-	zapLogger.Info("agent is running", zap.String("address", cfg.serverAddr), zap.String("log_level", cfg.logLevel))
+	// The address of the transport actually in use: gRPC when configured, HTTP otherwise.
+	serverAddr := cfg.grpcAddr
+	if serverAddr == "" {
+		serverAddr = cfg.serverAddr
+	}
+
+	zapLogger.Info("agent is running", zap.String("address", serverAddr), zap.String("log_level", cfg.logLevel))
 
 	<-ctx.Done()
 
