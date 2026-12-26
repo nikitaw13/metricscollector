@@ -12,8 +12,10 @@
 *.out
 
 # Binaries
+agent
 cmd/agent/main
 cmd/agent/agent
+server
 cmd/server/main
 cmd/server/server
 
