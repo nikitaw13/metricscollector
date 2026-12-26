@@ -36,6 +36,10 @@ func main() {
 // worker consumes metric batches from the jobs channel and sends them to the server.
 func worker(ctx context.Context, sender agent.Sender, jobs <-chan []model.Metric) {
 	for batch := range jobs {
+		// stop taking new batches once the context is cancelled
+		if ctx.Err() != nil {
+			return
+		}
 		sender.SendBatch(ctx, batch)
 	}
 }
@@ -181,4 +185,5 @@ func run(cfg Config) {
 	case <-time.After(drainTimeout):
 		cancelWorkers()
 	}
+	workersWg.Wait()
 }

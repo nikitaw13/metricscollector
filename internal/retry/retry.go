@@ -43,7 +43,11 @@ func (c *ClientWithRetries) Do(req *http.Request) (*http.Response, error) {
 		c.logger.Debug("sending failed", zap.Error(err))
 
 		for i := 0; i < len(c.retryDelays); i++ {
-			time.Sleep(c.retryDelays[i])
+			select {
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			case <-time.After(c.retryDelays[i]):
+			}
 
 			req.Body, err = req.GetBody()
 
