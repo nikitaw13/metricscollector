@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -81,7 +82,7 @@ func TestSendBatchDeliversAllMetrics(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender := NewSender(
+	sender := NewSenderHTTP(
 		ts.URL,
 		client,
 		"",
@@ -89,7 +90,7 @@ func TestSendBatchDeliversAllMetrics(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender.SendBatch(batch)
+	sender.SendBatch(t.Context(), batch)
 
 	assert.Equal(t, 1, requestCount, "SendBatch() must send exactly one batch request")
 
@@ -187,7 +188,7 @@ func TestRetrySucceedsAfterTransientFailures(t *testing.T) {
 		&http.Client{Timeout: 5 * time.Second, Transport: rt},
 		zap.NewNop(),
 	)
-	sender := NewSender(
+	sender := NewSenderHTTP(
 		ts.URL,
 		client,
 		"",
@@ -195,7 +196,7 @@ func TestRetrySucceedsAfterTransientFailures(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender.SendBatch(batch)
+	sender.SendBatch(t.Context(), batch)
 
 	assert.Equal(t, 3, len(rt.attempts), "two failed attempts plus one successful retry expected")
 	assert.True(t, received["retry_gauge"], "gauge must be delivered after retries")
@@ -243,7 +244,7 @@ func TestSendWithHash(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender := NewSender(
+	sender := NewSenderHTTP(
 		ts.URL,
 		client,
 		testHashKey,
@@ -251,7 +252,7 @@ func TestSendWithHash(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender.SendBatch(batch)
+	sender.SendBatch(t.Context(), batch)
 
 	hasher := hmac.New(sha256.New, []byte(testHashKey))
 	hasher.Write(plainBody)
@@ -280,7 +281,7 @@ func TestSendBatchSkipsEmptyBatch(t *testing.T) {
 		&http.Client{Timeout: 5 * time.Second},
 		zap.NewNop(),
 	)
-	sender := NewSender(
+	sender := NewSenderHTTP(
 		ts.URL,
 		client,
 		"",
@@ -288,8 +289,49 @@ func TestSendBatchSkipsEmptyBatch(t *testing.T) {
 		zap.NewNop(),
 	)
 
-	sender.SendBatch(nil)
-	sender.SendBatch([]model.Metric{})
+	sender.SendBatch(t.Context(), nil)
+	sender.SendBatch(t.Context(), []model.Metric{})
 
 	assert.Equal(t, int32(0), requestCount.Load(), "no requests expected for an empty batch")
+}
+
+func TestSendBatchSetsXRealIPHeader(t *testing.T) {
+	t.Parallel()
+
+	var mu sync.Mutex
+	var realIP string
+
+	testHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		realIP = r.Header.Get("X-Real-IP")
+		mu.Unlock()
+	})
+
+	ts := httptest.NewServer(testHandler)
+	defer ts.Close()
+
+	retries := []time.Duration{1 * time.Millisecond, 3 * time.Millisecond, 5 * time.Millisecond}
+	client := retry.New(
+		retries,
+		&http.Client{Timeout: 5 * time.Second},
+		zap.NewNop(),
+	)
+	sender := NewSenderHTTP(
+		ts.URL,
+		client,
+		"",
+		nil,
+		zap.NewNop(),
+	)
+
+	gaugeValue := 42.5
+	counterDelta := int64(7)
+	batch := []model.Metric{
+		{ID: "retry_gauge", Type: model.Gauge, Value: &gaugeValue},
+		{ID: "retry_counter", Type: model.Counter, Delta: &counterDelta},
+	}
+
+	sender.SendBatch(t.Context(), batch)
+	assert.NotEmpty(t, realIP, "SendBatch() must set the X-Real-IP header")
+	assert.NotNil(t, net.ParseIP(realIP), "X-Real-IP header must contain a valid IP address")
 }

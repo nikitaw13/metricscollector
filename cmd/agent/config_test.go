@@ -20,6 +20,7 @@ func defaultTestConfig() Config {
 		hashKey:        "",
 		rateLimit:      20,
 		cryptoKey:      "",
+		grpcAddr:       "",
 	}
 }
 
@@ -50,7 +51,8 @@ func TestParseConfigFile(t *testing.T) {
 				"poll_interval": "3s",
 				"key": "secret",
 				"rate_limit": 5,
-				"crypto_key": "certs/public.pem"
+				"crypto_key": "certs/public.pem",
+				"grpc_address": "localhost:50051"
 			}`,
 			check: func(t *testing.T, cfg Config) {
 				want := defaultTestConfig()
@@ -61,6 +63,7 @@ func TestParseConfigFile(t *testing.T) {
 				want.hashKey = "secret"
 				want.rateLimit = 5
 				want.cryptoKey = "certs/public.pem"
+				want.grpcAddr = "localhost:50051"
 				assert.Equal(t, want, cfg, "parseConfigFile result")
 			},
 		},

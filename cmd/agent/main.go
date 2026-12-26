@@ -15,8 +15,11 @@ import (
 	"github.com/nikitaw13/metricscollector/internal/agent"
 	"github.com/nikitaw13/metricscollector/internal/logger"
 	"github.com/nikitaw13/metricscollector/internal/model"
+	pb "github.com/nikitaw13/metricscollector/internal/proto"
 	"github.com/nikitaw13/metricscollector/internal/retry"
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
@@ -31,9 +34,13 @@ func main() {
 }
 
 // worker consumes metric batches from the jobs channel and sends them to the server.
-func worker(sender *agent.Sender, jobs <-chan []model.Metric) {
+func worker(ctx context.Context, sender agent.Sender, jobs <-chan []model.Metric) {
 	for batch := range jobs {
-		sender.SendBatch(batch)
+		// stop taking new batches once the context is cancelled
+		if ctx.Err() != nil {
+			return
+		}
+		sender.SendBatch(ctx, batch)
 	}
 }
 
@@ -106,7 +113,6 @@ func run(cfg Config) {
 		publicKey, err = agent.LoadPublicKey(cfg.cryptoKey)
 		if err != nil {
 			zapLogger.Fatal("failed to parse public key", zap.Error(err))
-
 		}
 		zapLogger.Debug("asymmetric cryptography is enabled", zap.String("filepath", cfg.cryptoKey))
 	} else {
@@ -118,14 +124,29 @@ func run(cfg Config) {
 		retryDelays = []time.Duration{1 * time.Second, 3 * time.Second, 5 * time.Second}
 		httpClient  = &http.Client{Timeout: 5 * time.Second}
 		retryClient = retry.New(retryDelays, httpClient, zapLogger)
-		sender      = agent.NewSender(baseURL, retryClient, cfg.hashKey, publicKey, zapLogger)
 	)
+	var sender agent.Sender
+	if cfg.grpcAddr != "" {
+		conn, err := grpc.NewClient(cfg.grpcAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			zapLogger.Fatal("failed to create a gRPC channel", zap.Error(err))
+		}
+		defer conn.Close()
+
+		client := pb.NewMetricsClient(conn)
+		sender = agent.NewSenderGRPC(client, cfg.grpcAddr, zapLogger)
+	} else {
+		sender = agent.NewSenderHTTP(baseURL, retryClient, cfg.hashKey, publicKey, zapLogger)
+
+	}
 
 	jobs := make(chan []model.Metric, cfg.rateLimit)
+	ctxWorkers, cancelWorkers := context.WithCancel(context.Background())
+	defer cancelWorkers()
 
 	for workerNum := 1; workerNum <= cfg.rateLimit; workerNum++ {
 		workersWg.Go(func() {
-			worker(sender, jobs)
+			worker(ctxWorkers, sender, jobs)
 		})
 	}
 
@@ -139,12 +160,30 @@ func run(cfg Config) {
 		collectMetrics(ctx, snapshot, cfg.pollInterval)
 	})
 
-	zapLogger.Info("agent is running", zap.String("address", cfg.serverAddr), zap.String("log_level", cfg.logLevel))
+	// The address of the transport actually in use: gRPC when configured, HTTP otherwise.
+	serverAddr := cfg.grpcAddr
+	if serverAddr == "" {
+		serverAddr = cfg.serverAddr
+	}
+
+	zapLogger.Info("agent is running", zap.String("address", serverAddr), zap.String("log_level", cfg.logLevel))
 
 	<-ctx.Done()
 
 	// Wait for the producers, then close jobs so the workers drain the remaining batches and exit.
 	producersWg.Wait()
 	close(jobs)
+
+	workersDone := make(chan struct{})
+	go func() {
+		workersWg.Wait()
+		close(workersDone)
+	}()
+
+	select {
+	case <-workersDone:
+	case <-time.After(drainTimeout):
+		cancelWorkers()
+	}
 	workersWg.Wait()
 }

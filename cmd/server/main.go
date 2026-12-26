@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rsa"
 	"errors"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,12 +16,15 @@ import (
 	_ "net/http/pprof"
 
 	"github.com/nikitaw13/metricscollector/internal/audit"
+	"github.com/nikitaw13/metricscollector/internal/grpcserver"
 	"github.com/nikitaw13/metricscollector/internal/handler"
 	"github.com/nikitaw13/metricscollector/internal/logger"
+	"github.com/nikitaw13/metricscollector/internal/proto"
 	"github.com/nikitaw13/metricscollector/internal/repository"
 	"github.com/nikitaw13/metricscollector/internal/retry"
 	"github.com/nikitaw13/metricscollector/internal/service"
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
 )
 
 func main() {
@@ -34,6 +39,7 @@ func main() {
 	}
 }
 
+// run initializes storage, audit, handlers, and both HTTP and gRPC servers, then blocks until shutdown.
 func run(cfg Config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGQUIT)
 	defer stop()
@@ -116,7 +122,18 @@ func run(cfg Config) error {
 		zapLogger.Debug("asymmetric cryptography is disabled")
 	}
 
-	metricsHandler := handler.NewMetricsHandler(cfg.hashKey, svc, zapLogger, auditor, privateKey)
+	var trustedSubnet *net.IPNet
+	if cfg.trustedSubnet != "" {
+		_, trustedSubnet, err = net.ParseCIDR(cfg.trustedSubnet)
+		if err != nil {
+			return fmt.Errorf("failed to parse trusted subnet: %w", err)
+		}
+		zapLogger.Debug("trusted subnet filtering is enabled", zap.String("trusted_subnet", trustedSubnet.String()))
+	} else {
+		zapLogger.Debug("trusted subnet filtering is disabled")
+	}
+
+	metricsHandler := handler.NewMetricsHandler(cfg.hashKey, svc, zapLogger, auditor, privateKey, trustedSubnet)
 
 	var (
 		router = metricsHandler.Router()
@@ -138,7 +155,7 @@ func run(cfg Config) error {
 
 	serverErr := make(chan error, 1)
 	go func() {
-		zapLogger.Info("server is running", zap.String("address", cfg.serverHTTPAddr), zap.String("log_level", cfg.logLevel))
+		zapLogger.Info("HTTP server is running", zap.String("address", cfg.serverHTTPAddr), zap.String("log_level", cfg.logLevel))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErr <- err
 		}
@@ -152,8 +169,38 @@ func run(cfg Config) error {
 		}()
 	}
 
+	grpcErr := make(chan error, 1)
+	var grpcServer *grpc.Server
+
+	if trustedSubnet != nil {
+		grpcServer = grpc.NewServer(
+			grpc.UnaryInterceptor(
+				grpcserver.NewTrustedSubnetInterceptor(trustedSubnet)),
+		)
+	} else {
+		grpcServer = grpc.NewServer()
+	}
+
+	if cfg.grpcAddr != "" {
+		go func() {
+			zapLogger.Info("gRPC server is running", zap.String("address", cfg.grpcAddr), zap.String("log_level", cfg.logLevel))
+			grpcListener, err := net.Listen("tcp", cfg.grpcAddr)
+			if err != nil {
+				grpcErr <- err
+				return
+			}
+			proto.RegisterMetricsServer(grpcServer, grpcserver.NewServer(svc, auditor, zapLogger))
+
+			if err := grpcServer.Serve(grpcListener); err != nil {
+				grpcErr <- err
+			}
+		}()
+	}
+
 	select {
 	case err := <-serverErr:
+		return err
+	case err := <-grpcErr:
 		return err
 	case <-ctx.Done():
 	}
@@ -163,6 +210,20 @@ func run(cfg Config) error {
 			if err := persistentStorage.Save(); err != nil {
 				zapLogger.Error("error saving metrics on shutdown", zap.Error(err))
 			}
+		}
+	}()
+
+	// gracefull shutdown for gRPC server
+	defer func() {
+		done := make(chan struct{})
+		go func() {
+			grpcServer.GracefulStop()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			grpcServer.Stop()
 		}
 	}()
 

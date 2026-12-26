@@ -1,5 +1,5 @@
 {
-    "address": "localhost:8080",
+    "address": "127.0.0.1:8080",
     "log_level": "INFO",
     "store_interval": "300s",
     "store_file": "",
@@ -9,6 +9,8 @@
     "key": "",
     "audit_file": "",
     "audit_url": "",
-    "profiler_addr": "localhost:6060",
-    "crypto_key": ""
+    "profiler_addr": "127.0.0.1:6060",
+    "crypto_key": "",
+    "trusted_subnet": "",
+    "grpc_address": ""
 }

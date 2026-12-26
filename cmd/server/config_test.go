@@ -24,6 +24,7 @@ func defaultTestConfig() Config {
 		auditURL:        "",
 		pprofHTTPAddr:   "localhost:6060",
 		cryptoKey:       "",
+		grpcAddr:        "",
 	}
 }
 
@@ -59,7 +60,8 @@ func TestParseConfigFile(t *testing.T) {
 				"audit_file": "audit.log",
 				"audit_url": "http://localhost/audit",
 				"profiler_addr": "localhost:6061",
-				"crypto_key": "certs/private.pem"
+				"crypto_key": "certs/private.pem",
+				"grpc_address": "localhost:50051"
 			}`,
 			check: func(t *testing.T, cfg Config) {
 				want := defaultTestConfig()
@@ -75,6 +77,7 @@ func TestParseConfigFile(t *testing.T) {
 				want.auditURL = "http://localhost/audit"
 				want.pprofHTTPAddr = "localhost:6061"
 				want.cryptoKey = "certs/private.pem"
+				want.grpcAddr = "localhost:50051"
 				assert.Equal(t, want, cfg, "parseConfigFile result")
 			},
 		},

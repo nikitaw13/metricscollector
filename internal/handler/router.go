@@ -28,11 +28,17 @@ func (h *MetricsHandler) Router() *chi.Mux {
 	})
 
 	router.Route("/update", func(r chi.Router) {
+		if h.trustedSubnet != nil {
+			r.Use(h.trustedSubnetMiddleware)
+		}
 		r.Use(requireJSONContent)
 		r.Post("/", h.handleJSONUpdate)
 	})
 
 	router.Route("/updates", func(r chi.Router) {
+		if h.trustedSubnet != nil {
+			r.Use(h.trustedSubnetMiddleware)
+		}
 		r.Use(requireJSONContent)
 		r.Post("/", h.handleJSONUpdates)
 	})
@@ -43,6 +49,9 @@ func (h *MetricsHandler) Router() *chi.Mux {
 	})
 
 	router.Route("/update/{type}", func(r chi.Router) {
+		if h.trustedSubnet != nil {
+			r.Use(h.trustedSubnetMiddleware)
+		}
 		r.Use(requireMetricType)                  // validates type for all routes below
 		r.Post("/", h.handleMissingMetric)        // 404 — metric name missing
 		r.Post("/{metric}", h.handleMissingValue) // 400 — metric value missing
